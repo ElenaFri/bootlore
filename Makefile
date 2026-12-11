@@ -9,6 +9,11 @@ GO      ?= go
 BIN     := bin/bootlore
 PKG     := ./...
 
+# Version stamped into the binary (bootlore version). Derived from the nearest
+# git tag, or a short commit when untagged; packages override it with their own
+# version so a released binary never reports "dev".
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+
 # Install layout. PREFIX defaults to /usr so the binary lands in /usr/bin,
 # exactly where the shipped systemd unit's ExecStart points; override any of
 # these (and, if you move the binary, the unit's ExecStart) as needed.
@@ -38,8 +43,8 @@ help: ## Show this help
 		| sort \
 		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
-build: ## Build the bootlore binary into ./bin
-	$(Q)$(GO) build -o $(BIN) ./cmd/bootlore
+build: ## Build the bootlore binary into ./bin (VERSION stamps `bootlore version`)
+	$(Q)$(GO) build -ldflags "-X main.version=$(VERSION)" -o $(BIN) ./cmd/bootlore
 
 run: build ## Build then run (pass args with ARGS="collect --input f.json")
 	$(Q)./$(BIN) $(ARGS)

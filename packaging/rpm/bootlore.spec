@@ -34,7 +34,8 @@ systemd service that narrates the boot on a spare virtual terminal.
 %autosetup -n %{name}-%{version}
 
 %build
-make build
+# Stamp the package version into the binary (bootlore version).
+make build VERSION=%{version}
 
 %install
 make install DESTDIR=%{buildroot} PREFIX=%{_prefix}

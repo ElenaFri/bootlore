@@ -9,11 +9,14 @@ export DH_VERBOSE = 1
 export GOFLAGS = -mod=mod
 export GOCACHE = $(CURDIR)/.gocache
 
+# Stamp the package version into the binary (bootlore version).
+DEB_VERSION := $(shell dpkg-parsechangelog -SVersion)
+
 %:
 	dh $@
 
 override_dh_auto_build:
-	$(MAKE) build
+	$(MAKE) build VERSION=$(DEB_VERSION)
 
 override_dh_auto_install:
 	$(MAKE) install DESTDIR=$(CURDIR)/debian/bootlore PREFIX=/usr

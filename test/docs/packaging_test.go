@@ -17,6 +17,27 @@ const (
 	debChangelog = "../../packaging/debian/changelog"
 )
 
+// A released binary must report its real version, not "dev": the Makefile must
+// stamp main.version at build time, and each package must pass its own version
+// through to `make build`.
+func TestVersionIsStamped(t *testing.T) {
+	mk := readFile(t, makefile)
+	if !strings.Contains(mk, "main.version") {
+		t.Error("Makefile build should inject main.version via -ldflags")
+	}
+	if !regexp.MustCompile(`VERSION\s*[?:]?=`).MatchString(mk) {
+		t.Error("Makefile should define an overridable VERSION")
+	}
+	spec := readFile(t, rpmSpec)
+	if !regexp.MustCompile(`make\s+build.*VERSION=`).MatchString(spec) {
+		t.Error("RPM build step should pass VERSION= to make build so the binary is not 'dev'")
+	}
+	rules := readFile(t, debRules)
+	if !regexp.MustCompile(`build.*VERSION=`).MatchString(rules) {
+		t.Error("debian/rules should pass VERSION= to make build so the binary is not 'dev'")
+	}
+}
+
 // Both packagings must build and install via the project Makefile, so the
 // install layout never diverges between `make install` and the packages.
 func TestPackagesInstallViaMakefile(t *testing.T) {
