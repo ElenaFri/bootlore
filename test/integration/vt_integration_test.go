@@ -28,18 +28,16 @@ func TestRealProbesAgainstLiveSystem(t *testing.T) {
 		t.Skip("no virtual terminals on this system (container or serial console?)")
 	}
 
-	// The active console, when known, is a legal VT number whose device node
-	// exists and is reported busy: something (kernel console, getty, Xorg)
-	// always holds the foreground terminal.
+	// The active console, when known, is a legal VT number that Pick must
+	// always refuse. We do not assert it is "busy": on a logind/KMS system
+	// the foreground graphical VT is driven through DRM and may have no
+	// controlling-tty holder in /proc, yet it is still protected by the
+	// active-console check. Nor do we assert the device node is openable: an
+	// unprivileged session can only open its own VT, so VTExists may be false
+	// for every terminal but the active one.
 	if active, ok := p.VTActive(); ok {
 		if active < 1 || active > 63 {
 			t.Errorf("active console = %d, want 1..63", active)
-		}
-		if !p.VTExists(active) {
-			t.Errorf("active console %d should have a device node", active)
-		}
-		if !p.VTBusy(active) {
-			t.Errorf("active console %d should be busy (some process holds it)", active)
 		}
 		if _, err := p.Pick(active); err == nil {
 			t.Errorf("Pick on the active console %d must be refused", active)

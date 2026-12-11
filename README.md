@@ -76,6 +76,23 @@ Remove everything it added with:
 sudo make uninstall
 ```
 
+### Distribution packages (RPM / DEB)
+
+Packaging definitions live under `packaging/`. Both build through the same
+`make install`, so a package's layout matches a manual install exactly, create
+the `bootlore` account at install time and ship the service disabled (opt-in).
+
+```sh
+# RPM (openSUSE / Fedora), from a source tarball named bootlore-<version>.tar.gz
+rpmbuild -ba packaging/rpm/bootlore.spec
+
+# DEB (Debian / Ubuntu): copy packaging/debian to ./debian at the source root
+cp -r packaging/debian debian && dpkg-buildpackage -us -uc -b
+```
+
+Both have been built and installed end-to-end (RPM on openSUSE, DEB on
+Debian 13): the account is created, the service is present but not enabled.
+
 > **SELinux note.** On systems with SELinux in enforcing mode (e.g. openSUSE
 > or Fedora targeted policy), a system service cannot execute a binary left in
 > a home directory (it is labelled `user_home_t`, not `bin_t`). Always run the

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Create the dedicated unprivileged account from the shipped sysusers.d file.
+# The debhelper token below is replaced with the service registration snippets
+# (the service stays disabled: opt-in).
+set -e
+
+if [ "$1" = "configure" ]; then
+	systemd-sysusers /usr/lib/sysusers.d/bootlore.conf || true
+fi
+
+#DEBHELPER#

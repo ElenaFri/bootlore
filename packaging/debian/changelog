@@ -1,0 +1,9 @@
+bootlore (0.1.0) unstable; urgency=medium
+
+  * Initial release for distribution: boot event collector, LOG/HUMAN/EXPLAIN
+    views, timeline, summary, services, timing, compare, report, doctor and an
+    interactive TUI.
+  * Optional, opt-in systemd service that narrates the boot on a spare virtual
+    terminal, under a dedicated unprivileged account created via sysusers.d.
+
+ -- Elena FRISON <e_gavrilova_frison@zohomail.eu>  Fri, 11 Dec 2026 15:42:10 +0100

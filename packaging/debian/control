@@ -1,0 +1,26 @@
+Source: bootlore
+Section: admin
+Priority: optional
+Maintainer: Elena FRISON <e_gavrilova_frison@zohomail.eu>
+Build-Depends:
+ debhelper-compat (= 13),
+ golang-go (>= 2:1.27~),
+Standards-Version: 4.7.0
+Homepage: https://github.com/ElenaFri/bootlore
+Rules-Requires-Root: no
+
+Package: bootlore
+Architecture: any
+Depends:
+ ${shlibs:Depends},
+ ${misc:Depends},
+ systemd,
+Description: readable, real-time view of Linux boot logs
+ BootLore turns systemd journal data into a readable, chronological account of
+ system startup: what happened, when, and why it matters. It complements
+ journalctl, dmesg and systemd-analyze with classification, human-readable
+ descriptions and educational explanations.
+ .
+ It also ships an optional, opt-in systemd service that narrates the boot on a
+ spare virtual terminal, under a dedicated unprivileged account. The service is
+ installed but never enabled by default.

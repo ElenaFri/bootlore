@@ -47,12 +47,12 @@
 
 ## Phase 6 — Testing and distribution
 
-- [ ] Test on different systemd-based Linux distributions
-- [ ] Test under virtual machines and real hardware
+- [x] Test on different systemd-based Linux distributions (validated on Debian 13 / systemd 257 from openSUSE; see docs/testing.md)
+- [x] Test under virtual machines and real hardware (QEMU VM: diagnostics + a live-narrated boot via the service)
 - [ ] Test restricted permissions and failure scenarios
 - [x] Document architecture and design decisions (`docs/architecture.md` reflects the implemented commands and service; guarded by test/docs)
 - [x] Write installation and removal instructions (`make install`/`make uninstall`, DESTDIR/PREFIX aware; README incl. SELinux note; guarded by test/docs)
-- [ ] Package for initial distribution
+- [x] Package for initial distribution (RPM + DEB under `packaging/`, built & installed end-to-end on openSUSE and Debian 13; guarded by test/docs)
 
 ---
 

@@ -1,0 +1,34 @@
+#!/usr/bin/make -f
+# Build and install BootLore through its own Makefile, so the Debian package
+# layout matches `make install` exactly. The service is installed but not
+# enabled (opt-in); debhelper creates the bootlore account from the shipped
+# sysusers.d snippet.
+
+export DH_VERBOSE = 1
+# Keep Go module/build caches inside the build tree (no network at build time).
+export GOFLAGS = -mod=mod
+export GOCACHE = $(CURDIR)/.gocache
+
+%:
+	dh $@
+
+override_dh_auto_build:
+	$(MAKE) build
+
+override_dh_auto_install:
+	$(MAKE) install DESTDIR=$(CURDIR)/debian/bootlore PREFIX=/usr
+
+# The Go test suite runs via `make ci`, not during packaging.
+override_dh_auto_test:
+
+# Opt-in service: ship and register it, but never enable or start it.
+override_dh_installsystemd:
+	dh_installsystemd --no-enable --no-start
+
+# Go binaries carry a compressed .debug_abbrev section that dwz cannot process,
+# and dwz brings no benefit for Go anyway: skip it.
+override_dh_dwz:
+
+override_dh_auto_clean:
+	$(MAKE) clean
+	rm -rf $(CURDIR)/.gocache

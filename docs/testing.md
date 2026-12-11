@@ -82,6 +82,25 @@ codes.
 make test-system      # go test -tags=system ./test/system/...
 ```
 
+### Cross-distribution / VM smoke test
+
+BootLore is a static, dependency-free Go binary, so it runs on any
+systemd-based distribution. To validate it against a different distro and a
+real (non-host) boot, build a static binary and run it in a throwaway systemd
+VM over SSH:
+
+```
+CGO_ENABLED=0 go build -o /tmp/bootlore ./cmd/bootlore
+scp -P 2222 /tmp/bootlore root@vm:/tmp/
+ssh -t root@vm '/tmp/bootlore doctor && /tmp/bootlore timing --journal \
+                && /tmp/bootlore compare'
+```
+
+Use `-t` (or `--journal`) so the commands read the journal rather than an empty
+non-tty stdin. BootLore has been validated this way on Debian 13 (systemd 257)
+from an openSUSE host, including the service narrating a live boot (it starts
+after journald, replays the early boot, then follows live).
+
 ## Fixtures
 
 Recorded journal data lives under `test/testdata/` and package-local `testdata/`
