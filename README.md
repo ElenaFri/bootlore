@@ -36,7 +36,7 @@ make build
 | `bootlore doctor` | Check system compatibility and journal permissions (exit 1 if a check fails) |
 | `bootlore explain` | Events with educational explanations at three depths |
 | `bootlore errors` | Only warnings and failures — what went wrong |
-| `bootlore tui` | Interactive monitor: views, navigation, filtering, detail (needs a tty) |
+| `bootlore tui` | Interactive monitor: views, navigation, filtering, detail, paced boot replay (needs a tty) |
 
 Most commands accept the same sources — `--input FILE` (a `journalctl -o json`
 export), piped stdin (`journalctl -b -o json | bootlore collect`), or the system
@@ -120,10 +120,20 @@ systemctl enable --now bootlore.service
 The account gets read-only journal access through the standard `systemd-journal`
 group (the unit adds it as a supplementary group); it needs no other privilege.
 The service runs `bootlore tui --vt 9 --view human`, so the boot is narrated in
-plain language from the first frame; switch to `tty9` (`chvt 9` or Ctrl-Alt-F9)
-to watch it, and press `1`/`2` to toggle LOG/HUMAN. To use another terminal,
-override both values with a drop-in (`systemctl edit bootlore.service`:
-`TTYPath=/dev/tty8` and `--vt 8`).
+plain language. A fast boot is over in seconds, long before anyone looks, so
+**every switch to `tty9`** (`chvt 9` or Ctrl-Alt-F9) **retells the boot as a
+paced replay**: each event reappears after the real gap that separated it from
+the previous one, then the monitor follows the journal live. Press `space` to
+skip a replay, `r` to watch it again, `1`/`2` to toggle LOG/HUMAN. To use
+another terminal, override both values with a drop-in (`systemctl edit
+bootlore.service`: `TTYPath=/dev/tty8` and `--vt 8`).
+
+The same replay works in any terminal:
+
+```sh
+bootlore tui --replay --view human           # retell the boot at its real pace
+bootlore tui --replay --view human --pace 2  # twice as fast
+```
 
 ```sh
 # Read the current boot straight from the system journal (LOG view)

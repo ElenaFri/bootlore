@@ -517,6 +517,32 @@ func TestTuiViewHumanStartsInHumanView(t *testing.T) {
 	}
 }
 
+// --replay retells the boot as soon as it is loaded (here at 100x the real
+// pace), then the status bar returns to normal.
+func TestTuiReplayFlag(t *testing.T) {
+	r := startTui(t, &recordingRunner{out: nmEntry}, "--replay", "--pace", "100")
+	r.pty.WaitFor(t, 0, "Started Network Manager.")
+	r.pty.WaitFor(t, 0, "r:replay")
+	r.pty.Type(t, "q")
+	if code := r.exitCode(t); code != 0 {
+		t.Errorf("exit code = %d, want 0 (stderr = %q)", code, r.stderr.String())
+	}
+}
+
+func TestTuiRejectsBadPace(t *testing.T) {
+	for _, bad := range []string{"-1", "0"} {
+		p := ptytest.New(t, 80, 24)
+		var errb bytes.Buffer
+		code := runWith([]string{"tui", "--pace", bad}, p.Slave, p.Slave, &errb, collector.New(&collectortest.FakeRunner{}))
+		if code != 2 {
+			t.Errorf("--pace %s: exit code = %d, want 2", bad, code)
+		}
+		if !strings.Contains(errb.String(), "pace") {
+			t.Errorf("--pace %s: stderr should explain the pace, got %q", bad, errb.String())
+		}
+	}
+}
+
 func TestTuiRejectsBadView(t *testing.T) {
 	p := ptytest.New(t, 80, 24)
 	var errb bytes.Buffer

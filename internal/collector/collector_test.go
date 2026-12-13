@@ -181,6 +181,47 @@ func TestWatchSeamlessTransition(t *testing.T) {
 	}
 }
 
+// WatchNotify signals the end of the historical replay exactly once, after the
+// last historical event and before the first live one, so a consumer knows the
+// history is complete.
+func TestWatchNotifySignalsEndOfReplay(t *testing.T) {
+	sr := &collectortest.SequenceRunner{Outputs: []string{
+		`{"MESSAGE":"replayed","__CURSOR":"c1","PRIORITY":"6"}`,
+		`{"MESSAGE":"live","__CURSOR":"c2","PRIORITY":"6"}`,
+	}}
+	c := collector.New(sr)
+
+	var order []string
+	err := c.WatchNotify(context.Background(), collector.Options{},
+		func(e event.Event) error {
+			order = append(order, e.Message)
+			return nil
+		},
+		func() { order = append(order, "<history complete>") },
+	)
+	if err != nil {
+		t.Fatalf("WatchNotify returned error: %v", err)
+	}
+	want := []string{"replayed", "<history complete>", "live"}
+	if !reflect.DeepEqual(order, want) {
+		t.Errorf("order = %v, want %v", order, want)
+	}
+}
+
+// A replay that fails never claims the history is complete.
+func TestWatchNotifySilentOnReplayError(t *testing.T) {
+	fr := &collectortest.FakeRunner{Err: errors.New("boom")}
+	c := collector.New(fr)
+	called := false
+	_ = c.WatchNotify(context.Background(), collector.Options{},
+		func(event.Event) error { return nil },
+		func() { called = true },
+	)
+	if called {
+		t.Error("a failed replay must not signal a complete history")
+	}
+}
+
 // With an empty replay (nothing in the journal yet), the live phase has no
 // cursor to resume from and falls back to a plain follow.
 func TestWatchEmptyReplayFallsBackToFollow(t *testing.T) {

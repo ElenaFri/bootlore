@@ -118,6 +118,14 @@ func (c *Collector) Follow(ctx context.Context, opt Options, fn func(event.Event
 //
 // Watch blocks until ctx is canceled or the live stream ends on its own.
 func (c *Collector) Watch(ctx context.Context, opt Options, fn func(event.Event) error) error {
+	return c.WatchNotify(ctx, opt, fn, nil)
+}
+
+// WatchNotify is Watch with a signal: once the historical replay has delivered
+// its last event, and before any live event, it calls replayed (when non-nil),
+// so the consumer knows the history is complete. A replay that fails or is
+// canceled never signals.
+func (c *Collector) WatchNotify(ctx context.Context, opt Options, fn func(event.Event) error, replayed func()) error {
 	var lastCursor string
 	err := c.CollectStream(ctx, opt, func(e event.Event) error {
 		if e.Cursor != "" {
@@ -131,6 +139,9 @@ func (c *Collector) Watch(ctx context.Context, opt Options, fn func(event.Event)
 			return nil
 		}
 		return err
+	}
+	if replayed != nil {
+		replayed()
 	}
 
 	return c.Follow(ctx, Options{Boot: opt.Boot, AfterCursor: lastCursor}, fn)

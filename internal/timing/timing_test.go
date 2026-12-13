@@ -412,3 +412,44 @@ func joinNames(names []string) string {
 	}
 	return out
 }
+
+// --- boot end: where a paced replay stops retelling and catches up ---
+
+// IsBootEnd recognises the system manager's startup summary, the moment the
+// boot completed.
+func TestIsBootEnd(t *testing.T) {
+	if !IsBootEnd(systemManagerEvent("Startup finished in 670ms (kernel) + 2.517s (initrd) + 8.746s (userspace) = 11.933s.", 12*time.Second)) {
+		t.Error("the system manager's startup summary is the boot end")
+	}
+	if IsBootEnd(userManagerEvent("Startup finished in 89ms.", 7*time.Second)) {
+		t.Error("the per-user manager's summary is not the system boot end")
+	}
+	if IsBootEnd(systemManagerEvent("Reached target Multi-User System.", 6*time.Second)) {
+		t.Error("an ordinary target is not the boot end")
+	}
+}
+
+// BootEnd returns the index of the boot end in a stream of events, skipping a
+// user session's earlier "Startup finished" line.
+func TestBootEnd(t *testing.T) {
+	events := []event.Event{
+		systemManagerEvent("Reached target Basic System.", 3*time.Second),
+		userManagerEvent("Startup finished in 89ms.", 7*time.Second),
+		systemManagerEvent("Startup finished in 2.517s (initrd) + 8.746s (userspace) = 11.263s.", 12*time.Second),
+		systemManagerEvent("Started Daily Cleanup.", 15*time.Second),
+	}
+	if i, ok := BootEnd(events); !ok || i != 2 {
+		t.Errorf("BootEnd = (%d, %v), want (2, true)", i, ok)
+	}
+}
+
+// A boot still in progress (or a user-only journal) has no boot end yet.
+func TestBootEndUnknown(t *testing.T) {
+	events := []event.Event{
+		systemManagerEvent("Reached target Basic System.", 3*time.Second),
+		userManagerEvent("Startup finished in 89ms.", 7*time.Second),
+	}
+	if i, ok := BootEnd(events); ok || i != -1 {
+		t.Errorf("BootEnd = (%d, %v), want (-1, false)", i, ok)
+	}
+}

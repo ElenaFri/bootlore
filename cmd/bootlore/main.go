@@ -153,13 +153,16 @@ tui flags:
   --boot OFFSET    which boot to watch (default: current)
   --category LIST  only these subsystems (see above); also editable in-session with /
   --view V         starting view: log (default) or human (switch with 1/2 in-session)
+  --replay         retell the boot at its real pace as soon as it is loaded
+  --pace SPEED     replay speed: 1 (default) is the real pace, 2 twice as fast
   --vt N           service mode: verify this tty (ttyN) was assigned to the process,
-                   then run on it (never seize a terminal, exit 1 if busy/unavailable)
+                   then run on it (never seize a terminal, exit 1 if busy/unavailable);
+                   every switch to it retells the boot
 
 tui keys:
   1/2 switch LOG/HUMAN · Enter detail · Tab explanation level
   j/k, up/down navigate (scroll, in the detail) · g/G top/bottom · pgup/pgdn page
-  / filter by category · Esc clear/back · q quit
+  / filter by category · Esc clear/back · r replay the boot · space skip · q quit
 
 timing flags (no --category: it would drop the startup summary line):
   --journal        read directly from the system journal (journalctl)
@@ -692,8 +695,14 @@ func cmdTui(args []string, stdin io.Reader, stdout, stderr io.Writer, c *collect
 	boot := fs.String("boot", "", "boot to watch as a journalctl -b offset (default current boot)")
 	category := fs.String("category", "", "only these subsystems, comma-separated (default: all)")
 	view := fs.String("view", "log", "starting view: log (default) or human")
-	vtNumber := fs.Int("vt", 0, "service mode: verify the given virtual terminal (ttyN) was assigned to this process, then run on it")
+	replay := fs.Bool("replay", false, "retell the boot at its real pace as soon as it is loaded (r replays at any time)")
+	paceSpeed := fs.Float64("pace", 1, "replay speed: 1 is the real pace, 2 twice as fast")
+	vtNumber := fs.Int("vt", 0, "service mode: verify the given virtual terminal (ttyN) was assigned to this process, then run on it; switching to it retells the boot")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *paceSpeed <= 0 {
+		fmt.Fprintf(stderr, "bootlore: invalid --pace %v (want a positive speed, 1 = real pace)\n", *paceSpeed)
 		return 2
 	}
 	if _, err := filter.ParseCategories(*category); err != nil {
@@ -731,7 +740,13 @@ func cmdTui(args []string, stdin io.Reader, stdout, stderr io.Writer, c *collect
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	err = tui.Run(ctx, in, out, c, collector.Options{Boot: *boot}, strings.TrimSpace(*category), initialView)
+	err = tui.Run(ctx, in, out, c, collector.Options{Boot: *boot}, tui.Settings{
+		Filter: strings.TrimSpace(*category),
+		View:   initialView,
+		Pace:   *paceSpeed,
+		Replay: *replay,
+		VT:     *vtNumber,
+	})
 	if err != nil {
 		fmt.Fprintf(stderr, "bootlore: %v\n", err)
 		if errors.Is(err, collector.ErrBackendUnavailable) {

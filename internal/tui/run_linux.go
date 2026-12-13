@@ -10,32 +10,67 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/ElenaFri/bootlore/internal/collector"
 	"github.com/ElenaFri/bootlore/internal/event"
 	"github.com/ElenaFri/bootlore/internal/interpret"
+	"github.com/ElenaFri/bootlore/internal/vt"
 )
+
+// Settings are the session options of the boot monitor.
+type Settings struct {
+	// Filter is the starting category filter ("" for none) and View the
+	// starting list representation; both stay switchable in-session.
+	Filter string
+	View   View
+	// Pace is the speed of a paced replay: 1 (or 0) is the real pace, 2 twice
+	// as fast.
+	Pace float64
+	// Replay retells the boot as soon as its history is loaded.
+	Replay bool
+	// VT, in service mode, is the monitor's virtual terminal: every switch to
+	// it retells the boot, so whoever comes to look sees it unfold. 0 is off.
+	VT int
+}
+
+const (
+	// replayFrame is how often a running replay reveals what has become due.
+	// Redraws are coalesced, so this also caps the frame rate, which keeps a
+	// slow framebuffer console fluid during dense bursts.
+	replayFrame = 40 * time.Millisecond
+	// activationPoll is how often service mode checks the active console.
+	activationPoll = 250 * time.Millisecond
+)
+
+// activeConsole returns the probe of the active virtual terminal; tests
+// replace it to simulate console switches.
+var activeConsole = func() func() (int, bool) { return vt.NewProbe().VTActive }
 
 // Run starts the interactive boot monitor. in and out must be terminals; the
 // caller checks with IsTerminalable and reports ErrNotATTY nicely. The
-// collector feeds the replay-then-live stream and opt selects the boot.
-// initialFilter and initialView set the starting category filter and list
-// representation (LOG or HUMAN); both stay switchable in-session.
+// collector feeds the replay-then-live stream and opt selects the boot; s holds
+// the session options (see Settings).
 //
 // Run returns nil when the user quits (or ctx is canceled, or the terminal
 // goes away) and an error when the session could not start: an invalid filter,
 // a file that is not a terminal, or a journal backend that failed before
 // delivering anything. Once events are on screen a journal problem is shown in
 // the status bar instead, so what was collected stays browsable.
-func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt collector.Options, initialFilter string, initialView View) error {
+func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt collector.Options, s Settings) error {
 	m := New()
-	m.SetView(initialView)
+	m.SetView(s.View)
 
 	// Validate everything that can be refused before touching the terminal.
-	if initialFilter != "" {
-		if err := m.SetFilter(initialFilter); err != nil {
+	if s.Filter != "" {
+		if err := m.SetFilter(s.Filter); err != nil {
 			return err
 		}
+	}
+	if s.Replay {
+		// Keep the history off screen until the replay starts, so the whole
+		// list does not flash first.
+		m.HoldForReplay()
 	}
 	w, h, err := terminalSize(in.Fd())
 	if err != nil {
@@ -81,17 +116,38 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 	keys := make(chan string, 32)
 	go readKeys(in, keys)
 
+	// Paced replay: the driver reveals what has become due, frame by frame.
+	kick := make(chan struct{}, 1)
+	go driveReplay(ctx, m, kick)
+	// startPending begins a requested replay once there is history to retell.
+	// It must be called with m.mu held.
+	startPending := func() {
+		if m.StartRequestedReplay(time.Now(), s.Pace) {
+			select {
+			case kick <- struct{}{}:
+			default:
+			}
+		}
+	}
+
+	// Service mode: retell the boot whenever someone switches to its terminal.
+	activated := make(chan struct{}, 1)
+	if s.VT > 0 {
+		go watchActivation(ctx, s.VT, activeConsole(), activationPoll, activated)
+	}
+
 	// Journal feed: replay the boot, then follow it live.
 	watchErr := make(chan error, 1)
+	historyDone := make(chan struct{}, 1)
 	go func() {
-		watchErr <- c.Watch(ctx, opt, func(ev event.Event) error {
+		watchErr <- c.WatchNotify(ctx, opt, func(ev event.Event) error {
 			e := interpret.Interpret(ev)
 			m.mu.Lock()
 			m.Append(e)
 			m.mu.Unlock()
 			m.requestRedraw()
 			return nil
-		})
+		}, func() { historyDone <- struct{}{} })
 	}()
 
 	// draw re-reads the terminal size, so a resize needs no separate handling:
@@ -113,12 +169,30 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 		case <-ctx.Done():
 			return nil
 
+		case <-historyDone:
+			m.mu.Lock()
+			if s.Replay {
+				m.RequestReplay()
+			}
+			startPending()
+			m.mu.Unlock()
+			draw()
+
+		case <-activated:
+			m.mu.Lock()
+			m.RequestReplay()
+			startPending()
+			m.mu.Unlock()
+			draw()
+
 		case err := <-watchErr:
 			m.mu.Lock()
 			if err != nil && m.AllCount() == 0 {
 				m.mu.Unlock()
 				return err
 			}
+			// A replay held for at start must not hide what was collected.
+			m.ReleaseHold()
 			if err != nil {
 				m.SetStatus("journal error: " + err.Error())
 			} else {
@@ -133,6 +207,7 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 			}
 			m.mu.Lock()
 			m.Key(key)
+			startPending()
 			quitting := m.Quitting()
 			m.mu.Unlock()
 			if quitting {
@@ -141,7 +216,66 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 			draw()
 
 		case <-wake:
+			m.mu.Lock()
+			startPending() // a request made before any history arrived
+			m.mu.Unlock()
 			draw()
+		}
+	}
+}
+
+// driveReplay reveals, frame by frame, the events whose turn has come in a
+// running replay. It idles until kick says a replay may have started.
+func driveReplay(ctx context.Context, m *Model, kick <-chan struct{}) {
+	tick := time.NewTicker(replayFrame)
+	defer tick.Stop()
+	for {
+		m.mu.Lock()
+		active := m.Replaying()
+		m.mu.Unlock()
+		if !active {
+			select {
+			case <-kick:
+				continue
+			case <-ctx.Done():
+				return
+			}
+		}
+		select {
+		case <-tick.C:
+			m.mu.Lock()
+			changed := m.RevealDue(time.Now())
+			m.mu.Unlock()
+			if changed {
+				m.requestRedraw()
+			}
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+// watchActivation signals on ch each time virtual terminal n becomes the active
+// console (and once at start if it already is), polling active every interval.
+// An unknown active console never counts as an activation.
+func watchActivation(ctx context.Context, n int, active func() (int, bool), interval time.Duration, ch chan<- struct{}) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	was := false
+	for {
+		cur, ok := active()
+		is := ok && cur == n
+		if is && !was {
+			select {
+			case ch <- struct{}{}:
+			default:
+			}
+		}
+		was = is
+		select {
+		case <-t.C:
+		case <-ctx.Done():
+			return
 		}
 	}
 }

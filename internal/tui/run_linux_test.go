@@ -40,13 +40,20 @@ func start(t *testing.T, runner collector.Runner, initialFilter string) *session
 // startSized is start on a terminal of the given size.
 func startSized(t *testing.T, runner collector.Runner, initialFilter string, cols, rows int) *session {
 	t.Helper()
+	return startSettings(t, runner, Settings{Filter: initialFilter, View: ViewLog}, cols, rows)
+}
+
+// startSettings runs the TUI with the given settings on a terminal of the
+// given size.
+func startSettings(t *testing.T, runner collector.Runner, st Settings, cols, rows int) *session {
+	t.Helper()
 	p := ptytest.New(t, cols, rows)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 
 	s := &session{pty: p, done: make(chan error, 1), cancel: cancel}
 	go func() {
-		s.done <- Run(ctx, p.Slave, p.Slave, collector.New(runner), collector.Options{}, initialFilter, ViewLog)
+		s.done <- Run(ctx, p.Slave, p.Slave, collector.New(runner), collector.Options{}, st)
 	}()
 	p.WaitFor(t, 0, enterScreen)
 	return s
@@ -151,7 +158,7 @@ func TestRunRejectsAnInvalidInitialFilterWithoutTouchingTheTerminal(t *testing.T
 	p := ptytest.New(t, 100, 12)
 	before := termios(t, p.Slave)
 
-	err := Run(context.Background(), p.Slave, p.Slave, collector.New(replayOf(nmEvent)), collector.Options{}, "bogus", ViewLog)
+	err := Run(context.Background(), p.Slave, p.Slave, collector.New(replayOf(nmEvent)), collector.Options{}, Settings{Filter: "bogus"})
 	if err == nil || !strings.Contains(err.Error(), "unknown category") {
 		t.Fatalf("Run error = %v, want an unknown-category error", err)
 	}
@@ -170,7 +177,7 @@ func TestRunRestoresTheTerminalMode(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, p.Slave, p.Slave, collector.New(replayOf(nmEvent)), collector.Options{}, "", ViewLog)
+		done <- Run(ctx, p.Slave, p.Slave, collector.New(replayOf(nmEvent)), collector.Options{}, Settings{})
 	}()
 	p.WaitFor(t, 0, enterScreen)
 	if termios(t, p.Slave) == before {
@@ -208,7 +215,7 @@ func TestRunReturnsABackendError(t *testing.T) {
 	p := ptytest.New(t, 100, 12)
 	runner := &collectortest.FakeRunner{Err: collector.ErrBackendUnavailable}
 
-	err := Run(context.Background(), p.Slave, p.Slave, collector.New(runner), collector.Options{}, "", ViewLog)
+	err := Run(context.Background(), p.Slave, p.Slave, collector.New(runner), collector.Options{}, Settings{})
 	if !errors.Is(err, collector.ErrBackendUnavailable) {
 		t.Fatalf("Run error = %v, want ErrBackendUnavailable", err)
 	}
@@ -217,7 +224,7 @@ func TestRunReturnsABackendError(t *testing.T) {
 
 func TestRunOnANonTerminalFails(t *testing.T) {
 	plain := regularFile(t)
-	err := Run(context.Background(), plain, plain, collector.New(replayOf(nmEvent)), collector.Options{}, "", ViewLog)
+	err := Run(context.Background(), plain, plain, collector.New(replayOf(nmEvent)), collector.Options{}, Settings{})
 	if err == nil {
 		t.Error("Run on a regular file should fail")
 	}

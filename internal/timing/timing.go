@@ -121,6 +121,29 @@ func fromSystemManager(e event.Event) bool {
 	return true
 }
 
+// IsBootEnd reports whether e marks the moment the system boot completed: the
+// system manager's "Startup finished in ..." summary. A per-user manager's own
+// summary (a session starting up) is not the boot end.
+func IsBootEnd(e event.Event) bool {
+	if !fromSystemManager(e) {
+		return false
+	}
+	_, _, ok := ParseStartupSummary(e.Message)
+	return ok
+}
+
+// BootEnd returns the index of the first event that marks the boot end (see
+// IsBootEnd), or (-1, false) when there is none yet: a boot still in progress,
+// or a journal that only shows a user session.
+func BootEnd(events []event.Event) (int, bool) {
+	for i, e := range events {
+		if IsBootEnd(e) {
+			return i, true
+		}
+	}
+	return -1, false
+}
+
 // OnlyUserSession reports whether events come exclusively from a per-user systemd
 // manager, i.e. the caller is seeing only its own session journal and not the
 // system journal. It is false for an empty slice (nothing can be concluded) and

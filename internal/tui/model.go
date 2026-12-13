@@ -5,7 +5,8 @@
 // The package is split so that nearly everything is testable:
 //
 //   - Model holds the state (events, cursor, window, view, filter, detail
-//     pane) and applies key presses: pure logic.
+//     pane, paced replay) and applies key presses: pure logic, with time
+//     passed in.
 //   - Render turns a Model plus terminal dimensions into plain text lines: no
 //     colours, truncated to the width, so monochrome and small terminals work
 //     by construction.
@@ -23,6 +24,7 @@ import (
 	"github.com/ElenaFri/bootlore/internal/event"
 	"github.com/ElenaFri/bootlore/internal/filter"
 	"github.com/ElenaFri/bootlore/internal/knowledge"
+	"github.com/ElenaFri/bootlore/internal/timing"
 )
 
 // View selects which line representation the list shows.
@@ -56,6 +58,12 @@ type Model struct {
 	w, h     int
 	quitting bool
 
+	// follow keeps the newest event selected and on screen as events arrive
+	// (like tail -f). Off at start; a replay switches it on, and it follows
+	// the cursor: moving to the last row turns it on, moving away turns it off.
+	follow bool
+	replay replayState
+
 	// Run-loop glue, unused by the pure tests: mu serializes access to the
 	// model, waker asks the loop for a redraw. waker must be set before any
 	// goroutine that may call requestRedraw is started.
@@ -65,7 +73,7 @@ type Model struct {
 
 // New returns an empty model; its size is set by Resize.
 func New() *Model {
-	return &Model{page: 1, level: knowledge.LevelTechnical}
+	return &Model{page: 1, level: knowledge.LevelTechnical, replay: replayState{bootEnd: -1}}
 }
 
 // --- state accessors ---
@@ -120,11 +128,22 @@ func (m *Model) Resize(w, h int) {
 }
 
 // Append adds an event to the history and, if it passes the filter, to the
-// visible list.
+// visible list. During a replay it only joins the history: the replay shows it
+// when its turn comes.
 func (m *Model) Append(e event.Event) {
 	m.all = append(m.all, e)
+	if m.replay.replaying {
+		if m.replay.bootEnd < 0 && timing.IsBootEnd(e) {
+			m.replay.bootEnd = len(m.all) - 1
+		}
+		return
+	}
+	if m.replay.holding {
+		return // shown once the awaited replay begins
+	}
 	if m.filter.Match(e) {
 		m.visible = append(m.visible, len(m.all)-1)
+		m.followTail()
 	}
 }
 
@@ -141,7 +160,7 @@ func (m *Model) SetFilter(spec string) error {
 
 func (m *Model) recompute() {
 	m.visible = m.visible[:0]
-	for i := range m.all {
+	for i := range m.all[:m.revealLimit()] {
 		if m.filter.Match(m.all[i]) {
 			m.visible = append(m.visible, i)
 		}
@@ -193,6 +212,10 @@ func (m *Model) Key(key string) {
 	switch key {
 	case "q", "ctrl-c":
 		m.quitting = true
+	case "r":
+		m.replay.requested = true
+	case " ":
+		m.SkipReplay()
 	case "up", "k":
 		m.moveCursor(-1)
 	case "down", "j":
@@ -204,10 +227,12 @@ func (m *Model) Key(key string) {
 	case "home", "g":
 		m.cursor = 0
 		m.clampWindow()
+		m.follow = false
 	case "end", "G":
 		m.cursor = len(m.visible) - 1
 		m.clampCursor()
 		m.clampWindow()
+		m.follow = true
 	case "1":
 		m.view = ViewLog
 	case "2":
@@ -269,6 +294,7 @@ func (m *Model) moveCursor(delta int) {
 	m.cursor += delta
 	m.clampCursor()
 	m.clampWindow()
+	m.follow = len(m.visible) > 0 && m.cursor == len(m.visible)-1
 }
 
 func (m *Model) scrollDetail(delta int) {

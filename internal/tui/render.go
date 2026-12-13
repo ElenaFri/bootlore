@@ -57,7 +57,11 @@ func renderList(m *Model, h int) []Line {
 	lines := make([]Line, 0, h)
 
 	if m.Count() == 0 {
-		lines = append(lines, Line{Text: "No events yet — waiting for journal input…"})
+		msg := "No events yet — waiting for journal input…"
+		if m.Replaying() || m.replay.holding {
+			msg = "Replaying the boot…"
+		}
+		lines = append(lines, Line{Text: msg})
 		for len(lines) < rows {
 			lines = append(lines, Line{})
 		}
@@ -180,6 +184,13 @@ func statusLine(m *Model) string {
 	if s := m.Status(); s != "" {
 		note = s
 	}
-	return fmt.Sprintf("%s · %s · %d/%d events · 1:LOG 2:HUMAN Enter:detail /:filter q:quit",
+	if m.Replaying() {
+		shown, total := m.ReplayProgress()
+		return fmt.Sprintf("%s · replay %d/%d · space:skip r:restart q:quit",
+			view, shown, total)
+	}
+	// q:quit comes before r:replay so that, on a narrow terminal, how to quit is
+	// never the part that gets truncated.
+	return fmt.Sprintf("%s · %s · %d/%d events · 1:LOG 2:HUMAN Enter:detail /:filter q:quit r:replay",
 		view, note, m.Count(), m.AllCount())
 }
