@@ -118,27 +118,43 @@ func (m *Model) StartRequestedReplay(now time.Time) bool {
 // RevealDue shows every event whose turn has come at the given instant, and
 // reports whether anything changed.
 func (m *Model) RevealDue(now time.Time) bool {
+	if !m.replay.replaying {
+		return false
+	}
+	if m.pauseReplay(now) {
+		return false
+	}
+	m.adjustReplayClock(now)
+	return m.finishIfCaughtUp(m.revealDueEvents(now))
+}
+
+func (m *Model) pauseReplay(now time.Time) bool {
+	if !m.replay.paused {
+		return false
+	}
+	if m.replay.pausedAt.IsZero() {
+		m.replay.pausedAt = now
+	}
+	return true
+}
+
+func (m *Model) adjustReplayClock(now time.Time) {
 	r := &m.replay
-	if !r.replaying {
-		return false
-	}
-	if r.paused {
-		if r.pausedAt.IsZero() {
-			r.pausedAt = now
-		}
-		return false
-	}
 	if !r.pausedAt.IsZero() { // resuming: the paused span does not count
 		r.nextAt = r.nextAt.Add(now.Sub(r.pausedAt))
 		r.pausedAt = time.Time{}
 	}
-	if r.rescaleFrom > 0 { // the speed changed: rescale the wait in progress
-		if left := r.nextAt.Sub(now); left > 0 {
-			r.nextAt = now.Add(time.Duration(float64(left) * r.rescaleFrom / m.Pace()))
-		}
-		r.rescaleFrom = 0
+	if r.rescaleFrom == 0 {
+		return
 	}
+	if left := r.nextAt.Sub(now); left > 0 { // speed changed: rescale the wait in progress
+		r.nextAt = now.Add(time.Duration(float64(left) * r.rescaleFrom / m.Pace()))
+	}
+	r.rescaleFrom = 0
+}
 
+func (m *Model) revealDueEvents(now time.Time) bool {
+	r := &m.replay
 	changed := false
 	for r.revealed < len(m.all) && !now.Before(r.nextAt) {
 		i := r.revealed
@@ -153,11 +169,16 @@ func (m *Model) RevealDue(now time.Time) bool {
 			r.nextAt = r.nextAt.Add(gap)
 		}
 	}
-	if r.revealed == len(m.all) || (r.bootEnd >= 0 && r.revealed > r.bootEnd) {
-		m.finishReplay()
-		return true
-	}
 	return changed
+}
+
+func (m *Model) finishIfCaughtUp(changed bool) bool {
+	r := &m.replay
+	if r.revealed < len(m.all) && (r.bootEnd < 0 || r.revealed <= r.bootEnd) {
+		return changed
+	}
+	m.finishReplay()
+	return true
 }
 
 // SkipReplay ends a replay at once, showing every event; it also releases a

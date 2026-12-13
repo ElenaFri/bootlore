@@ -4,6 +4,8 @@
 Throwaway demo tooling, twin of scratch/gifgen.
 """
 import sys
+from pathlib import Path
+
 from PIL import Image, ImageDraw, ImageFont
 
 COLS, ROWS = 150, 28
@@ -13,6 +15,20 @@ FONT_SIZE = 14
 
 BG = (16, 17, 19)    # console-ish dark
 FG = (212, 212, 212) # near-white text
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def project_path(argument, root=PROJECT_ROOT):
+    root = Path(root).resolve()
+    path = Path(argument)
+    if not path.is_absolute():
+        path = root / path
+    path = path.resolve()
+    try:
+        path.relative_to(root)
+    except ValueError as error:
+        raise ValueError(f"path must stay inside the project directory: {argument}") from error
+    return path
 
 
 def load_frames(path):
@@ -32,7 +48,12 @@ def load_frames(path):
 
 
 def main():
-    src, dst = sys.argv[1], sys.argv[2]
+    if len(sys.argv) != 3:
+        sys.exit("usage: make_gif.py FRAMES.txt OUTPUT.gif")
+    try:
+        src, dst = (project_path(argument) for argument in sys.argv[1:])
+    except ValueError as error:
+        sys.exit(str(error))
     frames = load_frames(src)
     if not frames:
         sys.exit("no frames")

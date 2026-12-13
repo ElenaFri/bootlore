@@ -120,16 +120,6 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 	// Paced replay: the driver reveals what has become due, frame by frame.
 	kick := make(chan struct{}, 1)
 	go driveReplay(ctx, m, kick)
-	// startPending begins a requested replay once there is history to retell.
-	// It must be called with m.mu held.
-	startPending := func() {
-		if m.StartRequestedReplay(time.Now()) {
-			select {
-			case kick <- struct{}{}:
-			default:
-			}
-		}
-	}
 
 	// Service mode: retell the boot whenever someone switches to its terminal.
 	activated := make(chan struct{}, 1)
@@ -171,58 +161,86 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 			return nil
 
 		case <-historyDone:
-			m.mu.Lock()
-			if s.Replay {
-				m.RequestReplay()
-			}
-			startPending()
-			m.mu.Unlock()
-			draw()
+			handleReplaySignal(m, kick, draw, s.Replay)
 
 		case <-activated:
-			m.mu.Lock()
-			m.RequestReplay()
-			startPending()
-			m.mu.Unlock()
-			draw()
+			handleReplaySignal(m, kick, draw, true)
 
 		case err := <-watchErr:
-			m.mu.Lock()
-			if err != nil && m.AllCount() == 0 {
-				m.mu.Unlock()
-				return err
+			quit, watchErr := handleJournalResult(m, err, draw)
+			if quit {
+				return watchErr
 			}
-			// A replay held for at start must not hide what was collected.
-			m.ReleaseHold()
-			if err != nil {
-				m.SetStatus("journal error: " + err.Error())
-			} else {
-				m.SetStatus("journal stream ended (q to quit)")
-			}
-			m.mu.Unlock()
-			draw()
 
 		case key, ok := <-keys:
 			if !ok {
 				return nil // the terminal closed: nothing more to read
 			}
-			m.mu.Lock()
-			m.Key(key)
-			startPending()
-			quitting := m.Quitting()
-			m.mu.Unlock()
-			if quitting {
+			if handleKeyInput(m, key, kick) {
 				return nil
 			}
 			draw()
 
 		case <-wake:
-			m.mu.Lock()
-			startPending() // a request made before any history arrived
-			m.mu.Unlock()
-			draw()
+			handleWake(m, kick, draw)
 		}
 	}
+}
+
+// startPendingReplay begins a requested replay once there is history to retell.
+// The caller must hold m.mu.
+func startPendingReplay(m *Model, kick chan<- struct{}) {
+	if !m.StartRequestedReplay(time.Now()) {
+		return
+	}
+	select {
+	case kick <- struct{}{}:
+	default:
+	}
+}
+
+func handleReplaySignal(m *Model, kick chan<- struct{}, draw func(), request bool) {
+	m.mu.Lock()
+	if request {
+		m.RequestReplay()
+	}
+	startPendingReplay(m, kick)
+	m.mu.Unlock()
+	draw()
+}
+
+func handleJournalResult(m *Model, err error, draw func()) (bool, error) {
+	m.mu.Lock()
+	if err != nil && m.AllCount() == 0 {
+		m.mu.Unlock()
+		return true, err
+	}
+	// A replay held at start must not hide what was collected.
+	m.ReleaseHold()
+	if err != nil {
+		m.SetStatus("journal error: " + err.Error())
+	} else {
+		m.SetStatus("journal stream ended (q to quit)")
+	}
+	m.mu.Unlock()
+	draw()
+	return false, nil
+}
+
+func handleKeyInput(m *Model, key string, kick chan<- struct{}) bool {
+	m.mu.Lock()
+	m.Key(key)
+	startPendingReplay(m, kick)
+	quitting := m.Quitting()
+	m.mu.Unlock()
+	return quitting
+}
+
+func handleWake(m *Model, kick chan<- struct{}, draw func()) {
+	m.mu.Lock()
+	startPendingReplay(m, kick) // a request made before any history arrived
+	m.mu.Unlock()
+	draw()
 }
 
 // driveReplay reveals, frame by frame, the events whose turn has come in a
