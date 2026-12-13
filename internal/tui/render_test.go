@@ -7,6 +7,7 @@ import (
 
 	"github.com/ElenaFri/bootlore/internal/event"
 	"github.com/ElenaFri/bootlore/internal/knowledge"
+	"github.com/ElenaFri/bootlore/internal/termcolor"
 )
 
 func renderedStrings(f Frame) []string {
@@ -17,9 +18,8 @@ func renderedStrings(f Frame) []string {
 	return out
 }
 
-// Rendered output must be pure text: no escape sequences (monochrome output is
-// achieved by never emitting colours; reverse video is applied by the terminal
-// layer, not by the renderer).
+// Rendered text stays free of escape sequences; the terminal layer applies any
+// style metadata.
 func TestRenderNeverEmitsEscapeSequences(t *testing.T) {
 	m := newModel(newTestEvent("Started Network Manager.", "NetworkManager.service"))
 	m.Key("enter")
@@ -84,6 +84,16 @@ func TestRenderListShowsViewAndSelection(t *testing.T) {
 		if !strings.Contains(status.Text, want) {
 			t.Errorf("status bar %q should mention %q", status.Text, want)
 		}
+	}
+}
+
+func TestRenderCarriesEventStyleMetadata(t *testing.T) {
+	e := newTestEvent("adapter disconnected", "network.service")
+	e.Significance = event.SignificanceWarning
+	m := newModel(e)
+	f := Render(m, 80, 10)
+	if got := f.Lines[0].Style; got != termcolor.StyleWarning {
+		t.Errorf("event line style = %v, want warning", got)
 	}
 }
 

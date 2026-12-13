@@ -16,7 +16,7 @@ DEB_VERSION := $(shell dpkg-parsechangelog -SVersion)
 	dh $@
 
 override_dh_auto_build:
-	$(MAKE) build VERSION=$(DEB_VERSION)
+	$(MAKE) build VERSION=$(DEB_VERSION) GO_BUILD_FLAGS=-trimpath GO_LDFLAGS="-s -w"
 
 override_dh_auto_install:
 	$(MAKE) install DESTDIR=$(CURDIR)/debian/bootlore PREFIX=/usr

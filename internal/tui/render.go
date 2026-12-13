@@ -7,14 +7,14 @@ import (
 	"github.com/ElenaFri/bootlore/internal/event"
 	"github.com/ElenaFri/bootlore/internal/knowledge"
 	"github.com/ElenaFri/bootlore/internal/render"
+	"github.com/ElenaFri/bootlore/internal/termcolor"
 )
 
-// Line is one rendered screen row: plain text (never escape sequences or
-// colours), plus a Reverse marker the terminal layer turns into reverse video,
-// which stays usable on monochrome terminals.
+// Line is a plain-text screen row with styling metadata for the terminal layer.
 type Line struct {
 	Text    string
 	Reverse bool
+	Style   termcolor.Style
 }
 
 // Frame is a full screen.
@@ -76,9 +76,11 @@ func renderList(m *Model, h int) []Line {
 				lines = append(lines, Line{})
 				continue
 			}
+			e := m.Visible(idx)
 			lines = append(lines, Line{
-				Text:    render.TimelineLine(m.Visible(idx), body),
+				Text:    render.TimelineLine(e, body),
 				Reverse: idx == m.Cursor(),
+				Style:   termcolor.EventStyle(e),
 			})
 		}
 	}
@@ -139,7 +141,7 @@ func renderDetail(m *Model, w, h int) []Line {
 	}
 
 	lines := make([]Line, 0, h)
-	lines = append(lines, Line{Text: header, Reverse: true})
+	lines = append(lines, Line{Text: header, Reverse: true, Style: termcolor.EventStyle(e)})
 	for i := 0; i < rows; i++ {
 		text := ""
 		if idx := offset + i; idx < len(body) {

@@ -12,7 +12,6 @@ Rules-Requires-Root: no
 Package: bootlore
 Architecture: any
 Depends:
- ${shlibs:Depends},
  ${misc:Depends},
  systemd,
 Description: readable, real-time view of Linux boot logs

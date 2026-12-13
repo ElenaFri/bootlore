@@ -15,6 +15,7 @@ import (
 	"github.com/ElenaFri/bootlore/internal/collector"
 	"github.com/ElenaFri/bootlore/internal/event"
 	"github.com/ElenaFri/bootlore/internal/interpret"
+	"github.com/ElenaFri/bootlore/internal/termcolor"
 	"github.com/ElenaFri/bootlore/internal/vt"
 )
 
@@ -141,6 +142,8 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 		}, func() { historyDone <- struct{}{} })
 	}()
 
+	colored := termcolor.Enabled(out)
+
 	// draw re-reads the terminal size, so a resize needs no separate handling:
 	// the size recorded in the model always comes from this one place.
 	draw := func() {
@@ -151,7 +154,7 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 		w, h := m.Size()
 		f := Render(m, w, h)
 		m.mu.Unlock()
-		io.WriteString(out, encodeFrame(f))
+		io.WriteString(out, encodeFrame(f, colored))
 	}
 
 	draw()

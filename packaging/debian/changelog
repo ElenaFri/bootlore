@@ -1,3 +1,15 @@
+bootlore (0.1.1) unstable; urgency=medium
+
+  * Add a paced TUI boot replay with pause, speed controls, restart and skip.
+  * Replay the boot whenever the service VT becomes active, then follow live
+    events.
+  * Add a replay demo and document replay controls.
+  * Highlight warnings and failures in terminal output; honor NO_COLOR.
+  * Redact local network and device identifiers from the replay demo.
+  * Build release packages with pathless, stripped Go binaries.
+
+ -- Elena FRISON <e_gavrilova_frison@zohomail.eu>  Sun, 13 Dec 2026 19:15:00 +0100
+
 bootlore (0.1.0) unstable; urgency=medium
 
   * Initial release for distribution: boot event collector, LOG/HUMAN/EXPLAIN

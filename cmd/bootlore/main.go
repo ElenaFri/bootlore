@@ -44,6 +44,7 @@ import (
 	"github.com/ElenaFri/bootlore/internal/report"
 	"github.com/ElenaFri/bootlore/internal/services"
 	"github.com/ElenaFri/bootlore/internal/summary"
+	"github.com/ElenaFri/bootlore/internal/termcolor"
 	"github.com/ElenaFri/bootlore/internal/timing"
 	"github.com/ElenaFri/bootlore/internal/tui"
 	"github.com/ElenaFri/bootlore/internal/vt"
@@ -291,8 +292,9 @@ func cmdCollect(args []string, stdin io.Reader, stdout, stderr io.Writer, c *col
 
 	out := bufio.NewWriter(stdout)
 	defer out.Flush()
+	colored := termcolor.Enabled(stdout)
 	for _, e := range events {
-		fmt.Fprintln(out, line(e))
+		fmt.Fprintln(out, termcolor.PaintEvent(line(e), e, colored))
 	}
 	return 0
 }
@@ -367,13 +369,14 @@ func cmdErrors(args []string, stdin io.Reader, stdout, stderr io.Writer, c *coll
 
 	out := bufio.NewWriter(stdout)
 	defer out.Flush()
+	colored := termcolor.Enabled(stdout)
 	found := 0
 	for _, e := range events {
 		if !e.Significance.IsNoteworthy() {
 			continue
 		}
 		found++
-		fmt.Fprintln(out, line(e))
+		fmt.Fprintln(out, termcolor.PaintEvent(line(e), e, colored))
 	}
 	if found == 0 {
 		fmt.Fprintln(out, "No warnings or failures found.")
@@ -409,8 +412,10 @@ func cmdTimeline(args []string, stdin io.Reader, stdout, stderr io.Writer, c *co
 
 	out := bufio.NewWriter(stdout)
 	defer out.Flush()
+	colored := termcolor.Enabled(stdout)
 	for _, e := range events {
-		fmt.Fprintln(out, render.TimelineLine(e, body))
+		line := render.TimelineLine(e, body)
+		fmt.Fprintln(out, termcolor.PaintEvent(line, e, colored))
 	}
 	return 0
 }
@@ -800,12 +805,13 @@ func cmdLive(args []string, stdout, stderr io.Writer, c *collector.Collector) in
 	defer stop()
 
 	out := bufio.NewWriter(stdout)
+	colored := termcolor.Enabled(stdout)
 	err = c.Watch(ctx, collector.Options{Boot: *boot}, func(ev event.Event) error {
 		e := interpret.Interpret(ev)
 		if !flt.Match(e) {
 			return nil
 		}
-		fmt.Fprintln(out, line(e))
+		fmt.Fprintln(out, termcolor.PaintEvent(line(e), e, colored))
 		// Flush per event: live output must appear as it happens, not in
 		// batches when the process eventually exits.
 		return out.Flush()
@@ -845,8 +851,9 @@ func cmdExplain(args []string, stdin io.Reader, stdout, stderr io.Writer, c *col
 
 	out := bufio.NewWriter(stdout)
 	defer out.Flush()
+	colored := termcolor.Enabled(stdout)
 	for _, e := range events {
-		fmt.Fprintln(out, render.HumanLine(e))
+		fmt.Fprintln(out, termcolor.PaintEvent(render.HumanLine(e), e, colored))
 		if entry, ok := knowledge.For(e); ok {
 			if text := entry.Text(level); text != "" {
 				fmt.Fprintf(out, "  %s\n", text)

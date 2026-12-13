@@ -383,6 +383,11 @@ Filters compose: with
 .B \-\-category
 narrows the warnings and failures to the requested subsystems. An unknown name
 is a usage error and lists the valid ones.
+.SH COLOR
+Warnings and failures in event output are shown in bold yellow and red when
+standard output is a terminal. The TUI uses the same colors. Redirected output
+is uncolored. Set a non-empty NO_COLOR environment variable or use TERM=dumb to
+disable colors.
 .SH EXIT STATUS
 .TP
 .B 0

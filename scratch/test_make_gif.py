@@ -38,6 +38,19 @@ class ProjectPathTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 make_gif.project_path("escape.txt", root)
 
+    def test_load_frames_preserves_event_color_tags(self):
+        with tempfile.TemporaryDirectory() as directory:
+            frames_path = Path(directory) / "frames.txt"
+            frames_path.write_text(
+                "FRAME 120\nW\twarning\nF\tfailure\nR\tselected\nEND\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(
+                [(120, [(False, make_gif.WARNING, "warning"), (False, make_gif.FAILURE, "failure"), (True, None, "selected")])],
+                make_gif.load_frames(frames_path),
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

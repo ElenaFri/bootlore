@@ -3,6 +3,8 @@ package tui
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ElenaFri/bootlore/internal/termcolor"
 )
 
 // Terminal control sequences used around a TUI session.
@@ -18,15 +20,18 @@ const (
 // Rows are separated by CR LF but the last row is not followed by one: a final
 // newline on the bottom row would scroll the screen up by a line on every
 // redraw. Each row is padded to the full width (so reverse video spans it) and
-// ends with "erase to end of line" to wipe remnants of the previous frame. Only
-// reverse video is used for emphasis, which stays readable on monochrome
-// terminals.
-func encodeFrame(f Frame) string {
+// ends with "erase to end of line" to wipe remnants of the previous frame.
+// ANSI colors are emitted only when the output terminal supports them and the
+// environment has not disabled them.
+func encodeFrame(f Frame, color bool) string {
 	var b strings.Builder
 	b.WriteString("\x1b[H")
 	for i, l := range f.Lines {
 		if i > 0 {
 			b.WriteString("\r\n")
+		}
+		if color && !l.Reverse {
+			b.WriteString(termcolor.Begin(l.Style))
 		}
 		if l.Reverse {
 			b.WriteString("\x1b[7m")
@@ -37,6 +42,9 @@ func encodeFrame(f Frame) string {
 		}
 		if l.Reverse {
 			b.WriteString("\x1b[27m")
+		}
+		if color && !l.Reverse && l.Style != termcolor.StyleDefault {
+			b.WriteString(termcolor.End())
 		}
 		b.WriteString("\x1b[K")
 	}

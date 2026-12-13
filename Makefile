@@ -5,8 +5,10 @@
 #   integration  cross-package, journal fixtures on disk  -> -tags=integration
 #   system       end-to-end, builds & runs the binary     -> -tags=system
 
-GO      ?= go
-BIN     := bin/bootlore
+GO              ?= go
+GO_BUILD_FLAGS  ?=
+GO_LDFLAGS      ?=
+BIN             := bin/bootlore
 PKG     := ./...
 
 # Version stamped into the binary (bootlore version). Derived from the nearest
@@ -44,7 +46,7 @@ help: ## Show this help
 		| awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 build: ## Build the bootlore binary into ./bin (VERSION stamps `bootlore version`)
-	$(Q)$(GO) build -ldflags "-X main.version=$(VERSION)" -o $(BIN) ./cmd/bootlore
+	$(Q)$(GO) build $(GO_BUILD_FLAGS) -ldflags "-X main.version=$(VERSION) $(GO_LDFLAGS)" -o $(BIN) ./cmd/bootlore
 
 run: build ## Build then run (pass args with ARGS="collect --input f.json")
 	$(Q)./$(BIN) $(ARGS)

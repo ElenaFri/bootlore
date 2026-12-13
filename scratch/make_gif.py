@@ -13,8 +13,10 @@ PAD = 14
 FONT = "/usr/share/fonts/truetype/LiberationMono-Regular.ttf"
 FONT_SIZE = 14
 
-BG = (16, 17, 19)    # console-ish dark
-FG = (212, 212, 212) # near-white text
+BG = (16, 17, 19)      # console-ish dark
+FG = (212, 212, 212)   # near-white text
+WARNING = (255, 202, 64)
+FAILURE = (255, 100, 100)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -43,7 +45,8 @@ def load_frames(path):
                 cur = None
             elif cur is not None:
                 tag, text = line.split("\t", 1) if "\t" in line else ("N", line)
-                cur[1].append((tag == "R", text))
+                style = {"W": WARNING, "F": FAILURE}.get(tag)
+                cur[1].append((tag == "R", style, text))
     return frames
 
 
@@ -69,13 +72,14 @@ def main():
         img = Image.new("RGB", (W, H), BG)
         d = ImageDraw.Draw(img)
         y = PAD
-        for rev, text in lines[:ROWS]:
+        for rev, style, text in lines[:ROWS]:
             if rev:  # reverse video spans the whole terminal width
                 d.rectangle([0, y, W, y + char_h], fill=FG)
-            d.text((PAD, y), text, font=font, fill=BG if rev else FG)
+            color = BG if rev else (style or FG)
+            d.text((PAD, y), text, font=font, fill=color)
             y += char_h
-        # A handful of grays keeps the antialiased text clean while making the
-        # GIF palette (and thus the file) small.
+        # A compact palette preserves the warning/failure colors while keeping
+        # the GIF small.
         img = img.quantize(colors=16)
         imgs.append((img, duration))
 

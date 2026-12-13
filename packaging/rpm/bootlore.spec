@@ -9,8 +9,11 @@
 # scriptlet macros with their %systemd_* equivalents (noted below).
 #
 
+# Release builds are stripped; avoid generating empty debug subpackages.
+%global debug_package %{nil}
+
 Name:           bootlore
-Version:        0.1.0
+Version:        0.1.1
 Release:        0
 Summary:        A readable, real-time view of Linux boot logs
 License:        MIT
@@ -35,7 +38,7 @@ systemd service that narrates the boot on a spare virtual terminal.
 
 %build
 # Stamp the package version into the binary (bootlore version).
-make build VERSION=%{version}
+make build VERSION=%{version} GO_BUILD_FLAGS=-trimpath GO_LDFLAGS="-s -w"
 
 %install
 make install DESTDIR=%{buildroot} PREFIX=%{_prefix}
@@ -66,3 +69,10 @@ systemd-sysusers %{_sysusersdir}/%{name}.conf || :
 %{_sysusersdir}/bootlore.conf
 
 %changelog
+* Sun Dec 13 2026 Elena FRISON <e_gavrilova_frison@zohomail.eu> - 0.1.1-0
+- Add a paced TUI replay with pause, speed controls, restart and skip.
+- Replay the boot when the service VT becomes active, then follow live events.
+- Add a replay demo and document replay controls.
+- Highlight warnings and failures in terminal output; honor NO_COLOR.
+- Redact local network and device identifiers from the replay demo.
+- Build release packages with pathless, stripped Go binaries.

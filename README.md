@@ -45,7 +45,8 @@ default in a terminal; force it with `--journal`). Use `--view human` for
 BootLore's interpretation; `log` (the default) preserves original messages.
 `--category` filters any command, e.g. `--category network,storage`; available
 categories are `kernel`, `hardware`, `storage`, `network`, `systemd`,
-`security`, `desktop`, `other` and `unclassified`.
+`security`, `desktop`, `other` and `unclassified`. Warnings and failures are
+highlighted in terminal output; set `NO_COLOR=1` to disable colors.
 
 Reading the system journal requires membership in `systemd-journal`; otherwise
 BootLore may see only your user-session journal, not the system boot. Add your
@@ -87,6 +88,7 @@ cp -r packaging/debian debian && dpkg-buildpackage -us -uc -b
 
 Both have been built and installed end-to-end (RPM on openSUSE, DEB on
 Debian 13): the account is created, the service is present but not enabled.
+See [docs/releasing.md](docs/releasing.md) for release and package-signing steps.
 
 > **SELinux note.** On systems with SELinux in enforcing mode (e.g. openSUSE
 > or Fedora targeted policy), a system service cannot execute a binary left in
