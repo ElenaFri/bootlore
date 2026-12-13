@@ -88,7 +88,7 @@ cp -r packaging/debian debian && dpkg-buildpackage -us -uc -b
 
 Both have been built and installed end-to-end (RPM on openSUSE, DEB on
 Debian 13): the account is created, the service is present but not enabled.
-See [docs/releasing.md](docs/releasing.md) for release and package-signing steps.
+See [docs/releasing.md](docs/releasing.md) for release and RPM-signing details.
 
 > **SELinux note.** On systems with SELinux in enforcing mode (e.g. openSUSE
 > or Fedora targeted policy), a system service cannot execute a binary left in

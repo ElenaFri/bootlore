@@ -1,6 +1,6 @@
 # Releasing BootLore
 
-Releases are prepared and published manually; CI does not build, sign or publish release artifacts. Never put a private signing key in the repository or a release asset.
+Releases are prepared and published manually; CI does not build, sign or publish release artifacts. Attach only the installable `.rpm` and `.deb` to a GitHub release: do not attach a checksum manifest, public key or detached signature. Never put a private signing key in the repository or a release asset.
 
 ## Build and sign the RPM
 
@@ -40,18 +40,8 @@ gpg --armor --export YOUR_GPG_KEY_ID > RPM-GPG-KEY-BootLore
 gpg --show-keys --with-fingerprint RPM-GPG-KEY-BootLore
 ```
 
-After confirming the fingerprint through a trusted channel, import the key into the RPM keyring with `sudo rpm --import RPM-GPG-KEY-BootLore`. Publish the public key and its full fingerprint alongside the RPMs (for example, as GitHub release assets and in the release notes). Users should verify the fingerprint before importing it. The public key is safe to distribute; the private key is not. Rebuilding or modifying an RPM after signing invalidates its signature.
+The RPM's signature is embedded in the package. Users need the matching public key in their RPM keyring to verify it; otherwise verification reports `NOKEY`. Since the release contains no key asset, distribute the public key separately if users are expected to verify the RPM, and publish its full fingerprint through a trusted channel. Users should verify the fingerprint before importing the key with `sudo rpm --import /path/to/public-key`. A fingerprint alone does not let RPM verify the package. The public key is safe to distribute; the private key is not. Rebuilding or modifying an RPM after signing invalidates its signature. Use a BootLore-specific release key rather than reusing a key whose user ID names another project.
 
-## DEB signature
+## DEB package
 
-A standalone `.deb` does not carry a signature that APT verifies. For a `.deb` attached to a release, sign it with a detached GPG signature using the same release key:
-
-```sh
-KEY_ID=YOUR_GPG_KEY_ID
-gpg --local-user "$KEY_ID" --armor --detach-sign \
-  --output bootlore_0.1.1_amd64.deb.asc \
-  bootlore_0.1.1_amd64.deb
-gpg --verify bootlore_0.1.1_amd64.deb.asc bootlore_0.1.1_amd64.deb
-```
-
-Publish the `.asc` file with the `.deb`, and publish the public key and its fingerprint as described above. For an APT repository, sign the repository metadata (`InRelease` or `Release.gpg`) instead; this project does not currently provide an APT repository.
+A standalone `.deb` has no signature that APT verifies. The GitHub release publishes the `.deb` without a detached `.asc` signature, so users cannot independently verify its origin with GPG. Do not describe the DEB as signed. For an APT repository, sign the repository metadata (`InRelease` or `Release.gpg`) instead; this project does not currently provide an APT repository.
