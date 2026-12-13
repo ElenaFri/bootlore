@@ -186,8 +186,12 @@ func statusLine(m *Model) string {
 	}
 	if m.Replaying() {
 		shown, total := m.ReplayProgress()
-		return fmt.Sprintf("%s · replay %d/%d · space:skip r:restart q:quit",
-			view, shown, total)
+		state, pauseKey := paceLabel(m.Pace()), "p:pause"
+		if m.ReplayPaused() {
+			state, pauseKey = "paused", "p:resume"
+		}
+		return fmt.Sprintf("%s · replay %d/%d · %s · space:skip %s q:quit +/-:speed",
+			view, shown, total, state, pauseKey)
 	}
 	// q:quit comes before r:replay so that, on a narrow terminal, how to quit is
 	// never the part that gets truncated.

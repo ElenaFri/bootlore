@@ -153,8 +153,9 @@ tui flags:
   --boot OFFSET    which boot to watch (default: current)
   --category LIST  only these subsystems (see above); also editable in-session with /
   --view V         starting view: log (default) or human (switch with 1/2 in-session)
-  --replay         retell the boot at its real pace as soon as it is loaded
-  --pace SPEED     replay speed: 1 (default) is the real pace, 2 twice as fast
+  --replay         retell the boot at a readable pace as soon as it is loaded
+  --pace SPEED     starting replay speed: 1 (default) is the natural pace, at most
+                   5 events/s; 2 twice as fast, 0.5 half as fast
   --vt N           service mode: verify this tty (ttyN) was assigned to the process,
                    then run on it (never seize a terminal, exit 1 if busy/unavailable);
                    every switch to it retells the boot
@@ -162,7 +163,8 @@ tui flags:
 tui keys:
   1/2 switch LOG/HUMAN · Enter detail · Tab explanation level
   j/k, up/down navigate (scroll, in the detail) · g/G top/bottom · pgup/pgdn page
-  / filter by category · Esc clear/back · r replay the boot · space skip · q quit
+  / filter by category · Esc clear/back · r replay the boot · q quit
+  during a replay: p pause/resume · + / - speed · space skip to the end
 
 timing flags (no --category: it would drop the startup summary line):
   --journal        read directly from the system journal (journalctl)
@@ -695,8 +697,8 @@ func cmdTui(args []string, stdin io.Reader, stdout, stderr io.Writer, c *collect
 	boot := fs.String("boot", "", "boot to watch as a journalctl -b offset (default current boot)")
 	category := fs.String("category", "", "only these subsystems, comma-separated (default: all)")
 	view := fs.String("view", "log", "starting view: log (default) or human")
-	replay := fs.Bool("replay", false, "retell the boot at its real pace as soon as it is loaded (r replays at any time)")
-	paceSpeed := fs.Float64("pace", 1, "replay speed: 1 is the real pace, 2 twice as fast")
+	replay := fs.Bool("replay", false, "retell the boot at a readable pace as soon as it is loaded (r replays at any time)")
+	paceSpeed := fs.Float64("pace", 1, "starting replay speed: 1 is the natural pace (at most 5 events/s), 2 twice as fast")
 	vtNumber := fs.Int("vt", 0, "service mode: verify the given virtual terminal (ttyN) was assigned to this process, then run on it; switching to it retells the boot")
 	if err := fs.Parse(args); err != nil {
 		return 2

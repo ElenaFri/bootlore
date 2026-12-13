@@ -167,7 +167,7 @@ func TestFilterDuringReplay(t *testing.T) {
 	if m.Count() != 1 {
 		t.Errorf("only the revealed network event shows: count = %d, want 1", m.Count())
 	}
-	m.RevealDue(t0.Add(200 * time.Millisecond))
+	m.RevealDue(t0.Add(400 * time.Millisecond))
 	if m.Count() != 2 {
 		t.Errorf("count = %d, want 2", m.Count())
 	}
@@ -193,7 +193,7 @@ func TestReplayFollowsTheNewestEvent(t *testing.T) {
 
 	m.Key("k")
 	held := m.Cursor()
-	m.RevealDue(t0.Add(350 * time.Millisecond))
+	m.RevealDue(t0.Add(450 * time.Millisecond)) // one more event revealed
 	if m.Cursor() != held {
 		t.Errorf("after scrolling up the cursor stays put: %d, want %d", m.Cursor(), held)
 	}
@@ -225,14 +225,14 @@ func TestReplayRequest(t *testing.T) {
 	m := New()
 	m.Resize(80, 24)
 	m.Key("r")
-	if m.StartRequestedReplay(t0, 1) {
+	if m.StartRequestedReplay(t0) {
 		t.Fatal("nothing to retell yet: the replay must wait")
 	}
 	m.Append(at("one", time.Second))
-	if !m.StartRequestedReplay(t0, 1) || !m.Replaying() {
+	if !m.StartRequestedReplay(t0) || !m.Replaying() {
 		t.Fatal("the pending request starts once events exist")
 	}
-	if m.StartRequestedReplay(t0, 1) {
+	if m.StartRequestedReplay(t0) {
 		t.Error("a request starts one replay only")
 	}
 }
@@ -245,7 +245,7 @@ func TestReplayRestarts(t *testing.T) {
 
 	m.Key("r")
 	t1 := t0.Add(10 * time.Second)
-	m.StartRequestedReplay(t1, 1)
+	m.StartRequestedReplay(t1)
 	m.RevealDue(t1)
 	if m.Count() != 1 {
 		t.Errorf("a restarted replay begins with the first event: count = %d, want 1", m.Count())
@@ -281,7 +281,7 @@ func TestHeldHistoryIsReplayed(t *testing.T) {
 	m.Append(at("one", time.Second))
 	m.Append(at("two", 1200*time.Millisecond))
 	m.RequestReplay()
-	if !m.StartRequestedReplay(t0, 1) {
+	if !m.StartRequestedReplay(t0) {
 		t.Fatal("the replay should start over the held history")
 	}
 	m.RevealDue(t0)
@@ -291,6 +291,134 @@ func TestHeldHistoryIsReplayed(t *testing.T) {
 	m.ReleaseHold() // a running replay is no hold: unaffected
 	if m.Count() != 1 || !m.Replaying() {
 		t.Errorf("ReleaseHold must not cut a running replay short: count = %d, replaying = %v", m.Count(), m.Replaying())
+	}
+}
+
+// p pauses the replay; nothing appears while paused, and on resume the wait
+// that was left before the next event is kept, not lost or restarted.
+func TestPauseFreezesTheReplay(t *testing.T) {
+	m := newModel(at("one", 1000*time.Millisecond), at("two", 1300*time.Millisecond), at("three", 1700*time.Millisecond))
+	m.BeginReplay(t0, 1)
+	m.RevealDue(t0) // "one" shown, "two" due at +300ms
+
+	m.Key("p")
+	m.RevealDue(t0.Add(100 * time.Millisecond)) // paused here: 200ms of wait left
+	m.RevealDue(t0.Add(5 * time.Second))
+	if m.Count() != 1 || !m.ReplayPaused() {
+		t.Fatalf("nothing appears while paused: count = %d, paused = %v", m.Count(), m.ReplayPaused())
+	}
+	if !strings.Contains(statusLine(m), "paused") || !strings.Contains(statusLine(m), "p:resume") {
+		t.Errorf("status line %q should show the pause and how to resume", statusLine(m))
+	}
+
+	m.Key("p")
+	resumed := t0.Add(5 * time.Second)
+	m.RevealDue(resumed) // the driver's next frame registers the resume
+	m.RevealDue(resumed.Add(199 * time.Millisecond))
+	if m.Count() != 1 {
+		t.Errorf("the 200ms left must still be waited: count = %d, want 1", m.Count())
+	}
+	m.RevealDue(resumed.Add(200 * time.Millisecond))
+	if m.Count() != 2 {
+		t.Errorf("after the remaining wait: count = %d, want 2", m.Count())
+	}
+}
+
+// p outside a replay does nothing.
+func TestPauseOutsideReplay(t *testing.T) {
+	m := newModel(at("one", time.Second))
+	m.Key("p")
+	if m.ReplayPaused() || m.Count() != 1 {
+		t.Errorf("p outside a replay must be harmless: paused = %v, count = %d", m.ReplayPaused(), m.Count())
+	}
+}
+
+// + speeds the replay up while it runs: the wait in progress shrinks too.
+func TestSpeedUpDuringReplay(t *testing.T) {
+	m := newModel(at("one", 1*time.Second), at("two", 2*time.Second), at("three", 3*time.Second))
+	m.BeginReplay(t0, 1)
+	m.RevealDue(t0) // "two" due at +1s
+
+	m.Key("+")
+	if m.Pace() != 2 {
+		t.Fatalf("pace = %v, want 2", m.Pace())
+	}
+	// The change applies at the next frame (+500ms here): 500ms were left
+	// there, and at 2x that becomes 250ms.
+	m.RevealDue(t0.Add(500 * time.Millisecond))
+	m.RevealDue(t0.Add(749 * time.Millisecond))
+	if m.Count() != 1 {
+		t.Errorf("count = %d, want 1", m.Count())
+	}
+	m.RevealDue(t0.Add(750 * time.Millisecond))
+	if m.Count() != 2 {
+		t.Errorf("the remaining wait halves: count = %d, want 2", m.Count())
+	}
+	if !strings.Contains(statusLine(m), "2x") {
+		t.Errorf("status line %q should show the speed", statusLine(m))
+	}
+}
+
+// - slows the replay down; = works like + (same key, unshifted, on QWERTY).
+func TestSpeedKeys(t *testing.T) {
+	m := newModel(at("one", time.Second))
+	m.Key("-")
+	if m.Pace() != 0.5 {
+		t.Errorf("after -: pace = %v, want 0.5", m.Pace())
+	}
+	m.Key("=")
+	if m.Pace() != 1 {
+		t.Errorf("after =: pace = %v, want 1", m.Pace())
+	}
+}
+
+// The speed keys stop at sensible bounds.
+func TestSpeedBounds(t *testing.T) {
+	m := newModel(at("one", time.Second))
+	for i := 0; i < 20; i++ {
+		m.Key("+")
+	}
+	if m.Pace() != MaxPace {
+		t.Errorf("pace = %v, want the %v ceiling", m.Pace(), MaxPace)
+	}
+	for i := 0; i < 20; i++ {
+		m.Key("-")
+	}
+	if m.Pace() != MinPace {
+		t.Errorf("pace = %v, want the %v floor", m.Pace(), MinPace)
+	}
+}
+
+// A starting speed outside the bounds (--pace 100, --pace 0.01) is brought
+// back within them by the first press that goes towards them.
+func TestSpeedKeysFromOutOfRangeStart(t *testing.T) {
+	m := newModel(at("one", time.Second))
+	m.SetPace(100)
+	m.Key("-")
+	if m.Pace() != MaxPace {
+		t.Errorf("from 100x, - gives %v, want %v", m.Pace(), MaxPace)
+	}
+	m.SetPace(0.01)
+	m.Key("+")
+	if m.Pace() != MinPace {
+		t.Errorf("from 0.01x, + gives %v, want %v", m.Pace(), MinPace)
+	}
+	m.SetPace(0) // ignored: keeps the current speed
+	if m.Pace() != MinPace {
+		t.Errorf("SetPace(0) must be ignored, pace = %v", m.Pace())
+	}
+}
+
+// A speed chosen outside a replay is kept for the next one.
+func TestSpeedIsKeptForTheNextReplay(t *testing.T) {
+	m := newModel(at("one", 1*time.Second), at("two", 2*time.Second))
+	m.Key("+")
+	m.Key("r")
+	m.StartRequestedReplay(t0)
+	m.RevealDue(t0)
+	m.RevealDue(t0.Add(500 * time.Millisecond))
+	if m.Count() != 2 {
+		t.Errorf("a 1s gap at 2x lasts 500ms: count = %d, want 2", m.Count())
 	}
 }
 
@@ -310,7 +438,7 @@ func TestStatusLineDuringReplay(t *testing.T) {
 	m.RevealDue(t0)
 
 	line := statusLine(m)
-	for _, want := range []string{"replay", "1/2", "space:skip"} {
+	for _, want := range []string{"replay", "1/2", "1x", "space:skip", "p:pause", "+/-:speed", "q:quit"} {
 		if !strings.Contains(line, want) {
 			t.Errorf("status line %q should contain %q", line, want)
 		}

@@ -63,6 +63,7 @@ type Model struct {
 	// the cursor: moving to the last row turns it on, moving away turns it off.
 	follow bool
 	replay replayState
+	pace   float64 // replay speed, kept across replays (see Pace)
 
 	// Run-loop glue, unused by the pure tests: mu serializes access to the
 	// model, waker asks the loop for a redraw. waker must be set before any
@@ -216,6 +217,12 @@ func (m *Model) Key(key string) {
 		m.replay.requested = true
 	case " ":
 		m.SkipReplay()
+	case "p":
+		m.togglePause()
+	case "+", "=":
+		m.changePace(2)
+	case "-":
+		m.changePace(0.5)
 	case "up", "k":
 		m.moveCursor(-1)
 	case "down", "j":

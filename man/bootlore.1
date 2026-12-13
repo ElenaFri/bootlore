@@ -317,26 +317,37 @@ to that terminal retells the boot as a paced replay (see
 so whoever comes to look sees it unfold.
 .TP
 .B \-\-replay
-Retell the boot as soon as its history is loaded: the list starts empty and
-each event reappears after the real gap that separated it from the previous
-one, the newest kept on screen. Quiet periods are capped at one second, and
-bursts logged at a single instant scroll by quickly. The replay retells the
-boot only: once systemd's startup summary is shown, everything logged since
-appears at once and the monitor follows the journal live again.
+Retell the boot as soon as its history is loaded, slowly enough to be
+followed: the list starts empty and each event reappears after the real gap
+that separated it from the previous one, but never faster than five events a
+second (a real boot logs hundreds) and never after more than one second of
+silence. The newest event stays on screen. While it runs,
+.B p
+pauses,
+.B +
+and
+.B \-
+double or halve the speed, and
+.B space
+skips to the end. The replay retells the boot only: once systemd's startup
+summary is shown, everything logged since appears at once and the monitor
+follows the journal live again.
 .TP
 .BI \-\-pace= SPEED
-Replay speed:
+Starting replay speed:
 .B 1
-is the real pace (the default),
+is the natural pace described above (the default),
 .B 2
-twice as fast.
+twice as fast,
+.B 0.5
+half as fast.
 .TP
 Interactive keys:
 1 / 2 switch LOG / HUMAN, Enter detail of the selected event ;
 Tab cycle the explanation level (overview, technical, in\-depth) ;
 j/k or arrows navigate (they scroll the explanation while the detail is open), g/G top/bottom, pgup/pgdn page ;
 / filter by category, Esc clear filter or close the detail ;
-r replay the boot from its first event, space skip a running replay ;
+r replay the boot from its first event; during a replay, p pause, + and \- speed, space skip ;
 q or Ctrl\-C quit. All output is plain text; selection and the status bar use
 reverse video only, which stays readable on monochrome terminals.
 .SS version, help

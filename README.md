@@ -13,6 +13,12 @@ BootLore aims to bring these pieces together. It turns boot-related events into 
 
 BootLore is designed to be lightweight, read-only and non-intrusive. It observes the system without changing its boot configuration or interfering with the startup process.
 
+## Boot replay
+
+A fast boot is hard to follow in real time. BootLore can replay the startup timeline at a readable pace, with controls to pause, change speed, or replay it again:
+
+![BootLore replay at pace 0.2](bootlore-replay.gif)
+
 ## Getting started
 
 BootLore is written in [Go](https://go.dev) (see `go.mod` for the required version) and has no external dependencies.
@@ -123,15 +129,17 @@ The service runs `bootlore tui --vt 9 --view human`, so the boot is narrated in
 plain language. A fast boot is over in seconds, long before anyone looks, so
 **every switch to `tty9`** (`chvt 9` or Ctrl-Alt-F9) **retells the boot as a
 paced replay**: each event reappears after the real gap that separated it from
-the previous one, then the monitor follows the journal live. Press `space` to
-skip a replay, `r` to watch it again, `1`/`2` to toggle LOG/HUMAN. To use
-another terminal, override both values with a drop-in (`systemctl edit
-bootlore.service`: `TTYPath=/dev/tty8` and `--vt 8`).
+the previous one, but never faster than five events a second (a real boot logs
+hundreds), then the monitor follows the journal live. During a replay, `p`
+pauses, `+`/`-` double or halve the speed and `space` skips to the end; `r`
+watches it again and `1`/`2` toggle LOG/HUMAN. To use another terminal,
+override both values with a drop-in (`systemctl edit bootlore.service`:
+`TTYPath=/dev/tty8` and `--vt 8`).
 
 The same replay works in any terminal:
 
 ```sh
-bootlore tui --replay --view human           # retell the boot at its real pace
+bootlore tui --replay --view human           # retell the boot at a readable pace
 bootlore tui --replay --view human --pace 2  # twice as fast
 ```
 

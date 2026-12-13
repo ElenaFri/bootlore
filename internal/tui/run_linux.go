@@ -24,8 +24,8 @@ type Settings struct {
 	// starting list representation; both stay switchable in-session.
 	Filter string
 	View   View
-	// Pace is the speed of a paced replay: 1 (or 0) is the real pace, 2 twice
-	// as fast.
+	// Pace is the starting speed of a paced replay: 1 (or 0) is the natural
+	// pace, 2 twice as fast; + and - change it in-session.
 	Pace float64
 	// Replay retells the boot as soon as its history is loaded.
 	Replay bool
@@ -60,6 +60,7 @@ var activeConsole = func() func() (int, bool) { return vt.NewProbe().VTActive }
 func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt collector.Options, s Settings) error {
 	m := New()
 	m.SetView(s.View)
+	m.SetPace(s.Pace)
 
 	// Validate everything that can be refused before touching the terminal.
 	if s.Filter != "" {
@@ -122,7 +123,7 @@ func Run(ctx context.Context, in, out *os.File, c *collector.Collector, opt coll
 	// startPending begins a requested replay once there is history to retell.
 	// It must be called with m.mu held.
 	startPending := func() {
-		if m.StartRequestedReplay(time.Now(), s.Pace) {
+		if m.StartRequestedReplay(time.Now()) {
 			select {
 			case kick <- struct{}{}:
 			default:
